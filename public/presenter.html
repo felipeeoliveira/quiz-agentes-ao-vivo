@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Quiz ao vivo — Apresentador</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sora:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body>
+    <main class="shell shell-wide">
+      <header class="brand">
+        <div class="brand-mark">Quiz <span>Agentes</span> · Apresentador</div>
+        <div class="pill"><span class="live-dot"></span> Conectados · <strong id="peopleCount">0</strong></div>
+      </header>
+
+      <div class="presenter-grid">
+        <aside class="panel side-panel">
+          <h3>Perguntas</h3>
+          <div id="qNav" class="q-nav"></div>
+
+          <h3>Controles</h3>
+          <div class="controls">
+            <button id="btnLobby" class="btn btn-ghost" type="button">Tela de entrada (QR)</button>
+            <button id="btnOpen" class="btn" type="button">Abrir respostas</button>
+            <button id="btnClose" class="btn btn-ghost" type="button">Fechar respostas</button>
+            <button id="btnReset" class="btn btn-warn" type="button">Zerar tudo</button>
+          </div>
+          <p class="footer-note">Libere uma pergunta por vez. Feche as respostas antes de avançar, se quiser “travar” o gráfico.</p>
+        </aside>
+
+        <section class="panel main-stage">
+          <div id="lobbyView" class="lobby-layout">
+            <div>
+              <h1>Escaneie e participe</h1>
+              <p class="lede">Peça para a plateia entrar pelo QR. Quando estiver pronto, libere a Pergunta 1 no painel à esquerda.</p>
+              <div class="stats-row" style="margin-top: 1.25rem">
+                <div class="stat-card">
+                  <div class="label">Na sala</div>
+                  <div class="value" id="lobbyPeople">0</div>
+                </div>
+                <div class="stat-card">
+                  <div class="label">Status</div>
+                  <div class="value" style="font-size: 1.15rem">Aguardando</div>
+                </div>
+              </div>
+            </div>
+            <div class="qr-wrap">
+              <img id="qrImage" alt="QR Code para participar" />
+              <div class="url" id="joinUrl">Carregando link…</div>
+            </div>
+          </div>
+
+          <div id="questionView" class="hidden">
+            <div class="stage-header">
+              <div>
+                <div class="pill" style="margin-bottom: 0.75rem">
+                  Pergunta <strong id="stageQNumber">1</strong>
+                  · <span id="stageStatus">Aberta</span>
+                </div>
+                <h1 id="stageTitle"></h1>
+              </div>
+            </div>
+
+            <div class="stats-row">
+              <div class="stat-card">
+                <div class="label">Respostas</div>
+                <div class="value" id="statAnswered">0</div>
+              </div>
+              <div class="stat-card">
+                <div class="label">Na sala</div>
+                <div class="value" id="statPeople">0</div>
+              </div>
+              <div class="stat-card" id="avgCard">
+                <div class="label">Média de horas</div>
+                <div class="value" id="statAvgHours">—</div>
+              </div>
+            </div>
+
+            <div id="choiceCharts" class="charts">
+              <div class="chart-block">
+                <h3>Distribuição das respostas</h3>
+                <div id="bars" class="bars"></div>
+              </div>
+              <div class="chart-block" id="hoursChartBlock">
+                <h3>Horas aliviadas (1–20h)</h3>
+                <div id="hoursChart" class="hours-chart"></div>
+              </div>
+            </div>
+
+            <div id="openCharts" class="charts hidden">
+              <div class="chart-block">
+                <h3>Respostas abertas</h3>
+                <div id="textsFeed" class="texts-feed"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <script src="/js/presenter.js"></script>
+  </body>
+</html>

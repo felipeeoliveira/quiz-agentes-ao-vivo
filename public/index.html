@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Quiz ao vivo — Participar</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sora:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="brand">
+        <div class="brand-mark">Quiz <span>Agentes</span></div>
+        <div class="pill"><span class="live-dot"></span> Ao vivo · <strong id="peopleCount">0</strong></div>
+      </header>
+
+      <section id="joinPanel" class="hero-panel stack">
+        <h1>Entre na sessão</h1>
+        <p class="lede">Responda pelo celular. As perguntas serão liberadas pelo apresentador em momentos diferentes.</p>
+        <div class="row">
+          <button id="joinBtn" class="btn" type="button">Participar</button>
+        </div>
+        <p id="joinStatus" class="status"></p>
+      </section>
+
+      <section id="waitPanel" class="hero-panel waiting hidden">
+        <div class="orb" aria-hidden="true"></div>
+        <h2>Aguardando a próxima pergunta…</h2>
+        <p class="lede" style="margin-inline: auto">Fique nesta tela. Quando o apresentador liberar, ela aparece aqui.</p>
+      </section>
+
+      <section id="questionPanel" class="hero-panel stack hidden">
+        <div class="pill">Pergunta <strong id="qNumber">1</strong> de 4</div>
+        <h2 id="qTitle"></h2>
+
+        <div id="choiceBlock" class="stack hidden">
+          <div id="choiceGrid" class="choice-grid" role="listbox" aria-label="Opções"></div>
+          <div id="hoursBlock" class="hours-box hidden">
+            <div class="row" style="justify-content: space-between">
+              <strong id="hoursLabel">Quantas horas ele alivia no seu dia?</strong>
+              <span class="hours-value"><span id="hoursValue">8</span>h</span>
+            </div>
+            <input id="hoursRange" class="range" type="range" min="1" max="20" value="8" />
+            <div class="range-scale"><span>1h</span><span>20h</span></div>
+          </div>
+        </div>
+
+        <div id="openBlock" class="stack hidden">
+          <div class="field">
+            <label for="openText">Sua resposta</label>
+            <textarea id="openText" rows="5" maxlength="400" placeholder="Escreva com suas palavras…"></textarea>
+          </div>
+          <div class="status"><span id="openCount">0</span>/400</div>
+        </div>
+
+        <div class="row">
+          <button id="sendBtn" class="btn" type="button">Enviar resposta</button>
+        </div>
+        <p id="answerStatus" class="status"></p>
+      </section>
+
+      <section id="donePanel" class="hero-panel waiting hidden">
+        <h2>Resposta registrada ✓</h2>
+        <p class="lede" style="margin-inline: auto">Aguarde a próxima pergunta do apresentador.</p>
+      </section>
+    </main>
+
+    <script src="/js/audience.js"></script>
+  </body>
+</html>
