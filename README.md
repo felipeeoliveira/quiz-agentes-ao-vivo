@@ -1,37 +1,31 @@
 # Quiz ao vivo — Agentes (ITS / MAESTRO / CURSOR)
 
-Quiz interativo para reunião (~80 pessoas): a plateia responde no celular e os resultados aparecem na tela do apresentador em tempo real.
+Apresentador + plateia no **mesmo site público**, sincronizados em tempo real.
 
-**Sem nome** — só clicar em Participar.  
-**Sem pacotes npm** — Node.js nativo.
+## Publicar (GitHub → site online)
 
-## Link no celular (importante)
+O código fica no GitHub. O site público (as duas telas) sobe no Render a partir deste repo:
 
-O IP local (`192.168.x.x`) **costuma falhar** em Wi‑Fi corporativo (aparelhos isolados). Para funcionar no celular de qualquer rede:
+1. Abra: [Deploy no Render](https://render.com/deploy?repo=https://github.com/felipeeoliveira/quiz-agentes-ao-vivo)
+2. Entre com a conta GitHub
+3. Clique **Apply** / **Create Web Service**
+4. Aguarde o deploy (1–2 min)
 
-1. Publique no GitHub com `publicar-github.bat` (login no navegador).
-2. No [Render](https://render.com): **New → Web Service** → conecte o repo → Start Command `node server.js`.
-3. Use a URL `https://….onrender.com` no projetor (QR) e no celular.
+Depois use:
 
-## Uso local (mesmo notebook / hotspot)
+| Tela | URL |
+|------|-----|
+| Plateia | `https://SEU-SERVICO.onrender.com/` |
+| Apresentador | `https://SEU-SERVICO.onrender.com/presenter.html` |
+
+As duas precisam ser **esse mesmo domínio** (não misturar localhost com GitHub).
+
+## Local (teste no notebook)
 
 1. `start.bat`
-2. Apresentador: `http://localhost:3000/presenter.html`
-3. Plateia na **mesma rede do hotspot do notebook** (não na Wi‑Fi isolada da empresa).
+2. Apresentador: http://localhost:3000/presenter.html
+3. Plateia: http://localhost:3000/
 
-## Perguntas
+## Repo
 
-1. Agente ITS (+ horas 1–20 se Sempre/Às vezes)  
-2. Agente MAESTRO (+ horas)  
-3. Agente CURSOR (+ horas)  
-4. Aberta: próximo do cliente no campo  
-
-## Controles
-
-| Ação | Efeito |
-|------|--------|
-| Pergunta 1–4 | Libera e abre respostas |
-| Fechar respostas | Trava o gráfico |
-| Abrir respostas | Reabre |
-| Tela de entrada (QR) | Lobby |
-| Zerar tudo | Apaga respostas |
+https://github.com/felipeeoliveira/quiz-agentes-ao-vivo

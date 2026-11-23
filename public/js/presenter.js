@@ -40,6 +40,7 @@
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body || {}),
+      cache: "no-store",
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || "Falha");
@@ -62,8 +63,13 @@
       const answered = state.stats?.[q.id]?.answered || 0;
       btn.className = state.activeQuestionId === q.id ? "active" : "";
       btn.innerHTML = `<strong>Pergunta ${q.id}</strong><small>${shortTitle(q.title, q.id)} · ${answered} resp.</small>`;
-      btn.addEventListener("click", () => {
-        api("/api/presenter/set-question", { id: q.id }).catch(alert);
+      btn.addEventListener("click", async () => {
+        try {
+          await api("/api/presenter/set-question", { id: q.id });
+          await pullState();
+        } catch (err) {
+          alert(err.message);
+        }
       });
       els.qNav.appendChild(btn);
     }
@@ -134,6 +140,7 @@
   }
 
   function applyState(state) {
+    if (!state) return;
     meta = state.questionsMeta || meta;
     els.peopleCount.textContent = String(state.participants || 0);
     els.lobbyPeople.textContent = String(state.participants || 0);
@@ -169,21 +176,43 @@
     }
   }
 
-  els.btnLobby.addEventListener("click", () => api("/api/presenter/lobby").catch(alert));
-  els.btnOpen.addEventListener("click", () => api("/api/presenter/open").catch(alert));
-  els.btnClose.addEventListener("click", () => api("/api/presenter/close").catch(alert));
-  els.btnReset.addEventListener("click", () => {
-    if (confirm("Zerar todas as respostas e voltar à entrada?")) {
-      api("/api/presenter/reset").catch(alert);
-    }
+  async function pullState() {
+    try {
+      const res = await fetch("/api/state", { cache: "no-store" });
+      const state = await res.json();
+      applyState(state);
+    } catch (_) {}
+  }
+
+  els.btnLobby.addEventListener("click", async () => {
+    await api("/api/presenter/lobby").catch(alert);
+    await pullState();
+  });
+  els.btnOpen.addEventListener("click", async () => {
+    await api("/api/presenter/open").catch(alert);
+    await pullState();
+  });
+  els.btnClose.addEventListener("click", async () => {
+    await api("/api/presenter/close").catch(alert);
+    await pullState();
+  });
+  els.btnReset.addEventListener("click", async () => {
+    if (!confirm("Zerar todas as respostas e voltar à entrada?")) return;
+    await api("/api/presenter/reset").catch(alert);
+    await pullState();
   });
 
-  const es = new EventSource("/api/events");
-  es.addEventListener("state", (ev) => {
-    try {
-      applyState(JSON.parse(ev.data));
-    } catch (_) {}
-  });
+  try {
+    const es = new EventSource("/api/events");
+    es.addEventListener("state", (ev) => {
+      try {
+        applyState(JSON.parse(ev.data));
+      } catch (_) {}
+    });
+  } catch (_) {}
+
+  setInterval(pullState, 1200);
+  pullState();
 
   function setJoinLink(url) {
     const clean = url.endsWith("/") ? url : url + "/";
@@ -198,20 +227,17 @@
     };
   }
 
-  // Preferir a URL pela qual o apresentador abriu a página (túnel/GitHub/hosting).
-  // Só cair no IP local se estiver em localhost.
+  // Em local: preferir localhost (mesmo PC). Celular: use o IP da rede / hotspot.
   const pageOrigin = window.location.origin + "/";
-  const isLocal =
-    window.location.hostname === "localhost" ||
-    window.location.hostname === "127.0.0.1";
-
-  if (!isLocal) {
-    setJoinLink(pageOrigin);
-  } else {
-    fetch("/api/info")
-      .then((r) => r.json())
-      .then((info) => setJoinLink(info.joinUrl || info.localUrl || pageOrigin))
-      .catch(() => setJoinLink(pageOrigin));
-  }
+  setJoinLink(pageOrigin);
+  fetch("/api/info")
+    .then((r) => r.json())
+    .then((info) => {
+      const tip = document.createElement("div");
+      tip.className = "footer-note";
+      tip.style.marginTop = "0.75rem";
+      tip.innerHTML = `Mesmo PC: <strong>${info.localUrl}</strong><br/>Celular (mesma Wi‑Fi/hotspot): <strong>${info.joinUrl}</strong>`;
+      els.joinUrl.parentElement.appendChild(tip);
+    })
+    .catch(() => {});
 })();
-

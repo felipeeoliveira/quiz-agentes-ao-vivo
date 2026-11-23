@@ -1,10 +1,13 @@
 {
   "name": "quiz-agentes-ao-vivo",
   "version": "1.0.0",
-  "description": "Quiz interativo ao vivo para reunião — respostas na tela em tempo real",
+  "description": "Quiz interativo ao vivo — apresentador + plateia",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "private": true
 }

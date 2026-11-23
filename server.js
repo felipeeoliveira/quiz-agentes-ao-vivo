@@ -364,10 +364,21 @@ async function handleApi(req, res, pathname) {
   }
 
   if (pathname === "/api/ping" && req.method === "POST") {
-    const id = req.headers["x-participant-id"] || body.participantId;
-    const p = state.participants.get(String(id || ""));
-    if (p) p.lastSeen = Date.now();
-    return sendJson(res, 200, { ok: true, participants: state.participants.size });
+    const id = String(req.headers["x-participant-id"] || body.participantId || "");
+    const p = state.participants.get(id);
+    if (p) {
+      p.lastSeen = Date.now();
+      return sendJson(res, 200, {
+        ok: true,
+        known: true,
+        participants: state.participants.size,
+      });
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      known: false,
+      participants: state.participants.size,
+    });
   }
 
   if (pathname === "/api/presenter/set-question" && req.method === "POST") {
@@ -438,9 +449,9 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// Remove participantes inativos (aba fechada)
+// Remove participantes inativos (aba fechada) — 3 min
 setInterval(() => {
-  const cutoff = Date.now() - 45000;
+  const cutoff = Date.now() - 180000;
   let changed = false;
   for (const [id, p] of state.participants) {
     if (p.lastSeen < cutoff) {
@@ -449,7 +460,7 @@ setInterval(() => {
     }
   }
   if (changed) broadcast();
-}, 10000);
+}, 30000);
 
 server.listen(PORT, "0.0.0.0", () => {
   const ips = getLocalIPs();
