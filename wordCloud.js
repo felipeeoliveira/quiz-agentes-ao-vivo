@@ -193,26 +193,20 @@ function normalizeToken(raw) {
   return t;
 }
 
-function extractBigrams(tokens) {
-  const out = [];
-  for (let i = 0; i < tokens.length - 1; i++) {
-    const a = tokens[i];
-    const b = tokens[i + 1];
-    if (!a || !b) continue;
-    // bigramas úteis curtos
-    out.push(`${a} ${b}`);
-  }
-  return out;
+function prettyLabel(word) {
+  if (LABELS[word]) return LABELS[word];
+  return String(word)
+    .split(/\s+/)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 }
 
 function analyzeTexts(texts) {
   const counts = new Map();
-  const samples = [];
 
   for (const item of texts) {
     const text = String(item.text || item || "").trim();
     if (!text) continue;
-    samples.push(text);
 
     const rawTokens = text.toLowerCase().split(/\s+/);
     const tokens = [];
@@ -223,11 +217,13 @@ function analyzeTexts(texts) {
         counts.set(n, (counts.get(n) || 0) + 1);
       }
     }
-    for (const bg of extractBigrams(tokens)) {
-      // bigramas pesam um pouco mais se ambos são temas conhecidos
-      const [x, y] = bg.split(" ");
-      if (LABELS[x] || LABELS[y] || SYNONYMS[x] || SYNONYMS[y]) {
-        counts.set(bg, (counts.get(bg) || 0) + 1.5);
+    // Reforça temas conhecidos vizinhos, sem poluir a nuvem com bigramas
+    for (let i = 0; i < tokens.length - 1; i++) {
+      const a = tokens[i];
+      const b = tokens[i + 1];
+      if (LABELS[a] && LABELS[b]) {
+        counts.set(a, (counts.get(a) || 0) + 0.35);
+        counts.set(b, (counts.get(b) || 0) + 0.35);
       }
     }
   }
@@ -235,17 +231,14 @@ function analyzeTexts(texts) {
   const words = [...counts.entries()]
     .map(([word, weight]) => ({
       word,
-      label: LABELS[word] || word.replace(/\b\w/g, (c) => c.toUpperCase()),
+      label: prettyLabel(word),
       weight: Math.round(weight * 10) / 10,
     }))
-    .filter((w) => w.weight >= 1)
+    .filter((w) => w.weight >= 1 && !w.word.includes(" "))
     .sort((a, b) => b.weight - a.weight)
-    .slice(0, 40);
+    .slice(0, 28);
 
-  const themes = words
-    .filter((w) => LABELS[w.word] || w.word.includes(" "))
-    .slice(0, 8)
-    .map((w) => w.label);
+  const themes = words.filter((w) => LABELS[w.word]).slice(0, 8).map((w) => w.label);
 
   return {
     words,
