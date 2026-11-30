@@ -573,10 +573,58 @@ h2 {
   text-align: center;
 }
 
+.word-cloud {
+  position: relative;
+  min-height: 280px;
+  height: clamp(280px, 42vh, 420px);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background:
+    radial-gradient(circle at 30% 20%, rgba(61, 214, 140, 0.1), transparent 45%),
+    radial-gradient(circle at 80% 70%, rgba(94, 200, 255, 0.08), transparent 40%),
+    rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+
+.word-cloud-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  padding: 1rem;
+  text-align: center;
+}
+
+.cloud-word {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  line-height: 1;
+  opacity: 0;
+  animation: cloudIn 0.55s ease forwards;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35);
+  user-select: none;
+}
+
+@keyframes cloudIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -40%) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
 .texts-feed {
   display: grid;
   gap: 0.75rem;
-  max-height: 52vh;
+  max-height: 28vh;
   overflow: auto;
   padding-right: 0.25rem;
 }

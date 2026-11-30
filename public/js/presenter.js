@@ -24,6 +24,9 @@
     hoursChart: document.getElementById("hoursChart"),
     hoursChartBlock: document.getElementById("hoursChartBlock"),
     textsFeed: document.getElementById("textsFeed"),
+    wordCloud: document.getElementById("wordCloud"),
+    cloudSummary: document.getElementById("cloudSummary"),
+    cloudEngine: document.getElementById("cloudEngine"),
   };
 
   const OPTION_LABELS = {
@@ -139,6 +142,75 @@
     }
   }
 
+  const CLOUD_COLORS = ["#3dd68c", "#5ec8ff", "#f0c14a", "#7dffbc", "#ff8f6b", "#c4f0d8"];
+
+  function placeCloudWords(words) {
+    const box = els.wordCloud;
+    box.innerHTML = "";
+    if (!words.length) {
+      box.innerHTML = `<div class="word-cloud-empty">A nuvem aparece conforme as respostas chegam</div>`;
+      return;
+    }
+
+    const maxW = Math.max(...words.map((w) => w.weight), 1);
+    const placed = [];
+    const cx = 50;
+    const cy = 50;
+
+    words.slice(0, 28).forEach((item, i) => {
+      const t = item.weight / maxW;
+      const fontSize = 0.85 + t * 2.4; // rem
+      let x = cx;
+      let y = cy;
+      let found = false;
+
+      for (let step = 0; step < 80; step++) {
+        const angle = step * 0.55;
+        const radius = step * 0.9;
+        x = cx + Math.cos(angle) * radius * 0.85;
+        y = cy + Math.sin(angle) * radius * 0.55;
+        x = Math.min(92, Math.max(8, x));
+        y = Math.min(88, Math.max(12, y));
+        const overlap = placed.some(
+          (p) => Math.abs(p.x - x) < p.s * 3.2 && Math.abs(p.y - y) < p.s * 2.2
+        );
+        if (!overlap) {
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        x = 10 + (i % 6) * 15;
+        y = 18 + Math.floor(i / 6) * 16;
+      }
+      placed.push({ x, y, s: fontSize });
+
+      const el = document.createElement("span");
+      el.className = "cloud-word";
+      el.textContent = item.label || item.word;
+      el.title = `${item.label || item.word}: ${item.weight}`;
+      el.style.left = `${x}%`;
+      el.style.top = `${y}%`;
+      el.style.fontSize = `${fontSize}rem`;
+      el.style.color = CLOUD_COLORS[i % CLOUD_COLORS.length];
+      el.style.animationDelay = `${Math.min(i * 0.04, 0.8)}s`;
+      el.style.opacity = String(0.55 + t * 0.45);
+      box.appendChild(el);
+    });
+  }
+
+  function renderWordCloud(cloud) {
+    const data = cloud || { words: [], summary: "", engine: "local-nlp" };
+    els.cloudSummary.textContent =
+      data.summary || "Aguardando respostas para montar a nuvem…";
+    const engine = data.engine || "local-nlp";
+    els.cloudEngine.textContent =
+      engine === "openai" || engine === "groq"
+        ? "IA · temas extraídos"
+        : "Análise automática";
+    placeCloudWords(data.words || []);
+  }
+
   function applyState(state) {
     if (!state) return;
     meta = state.questionsMeta || meta;
@@ -172,6 +244,7 @@
       els.choiceCharts.classList.add("hidden");
       els.openCharts.classList.remove("hidden");
       els.avgCard.classList.add("hidden");
+      renderWordCloud(stats.wordCloud);
       renderTexts(stats.texts || []);
     }
   }

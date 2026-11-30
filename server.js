@@ -4,6 +4,7 @@ const path = require("path");
 const os = require("os");
 const { URL } = require("url");
 const crypto = require("crypto");
+const { buildWordCloud, analyzeTexts } = require("./wordCloud");
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -78,6 +79,7 @@ const state = {
   activeQuestionId: null,
   acceptingAnswers: false,
   participants: new Map(),
+  wordCloudCache: null,
   responses: {
     1: new Map(),
     2: new Map(),
@@ -122,7 +124,20 @@ function buildStats() {
     stats[4].texts.push({ text: res.text, at: res.at });
   }
   stats[4].texts.sort((a, b) => b.at - a.at);
+  // NLP local imediato; IA (se houver chave) enriquece em background
+  stats[4].wordCloud =
+    state.wordCloudCache ||
+    analyzeTexts(stats[4].texts);
   return stats;
+}
+
+async function refreshWordCloud() {
+  const texts = [...state.responses[4].values()].map((r) => ({
+    text: r.text,
+    at: r.at,
+  }));
+  state.wordCloudCache = await buildWordCloud(texts);
+  broadcast();
 }
 
 function publicState() {
@@ -270,6 +285,9 @@ function handleAnswer(participantId, payload) {
 
   participant.answered.add(qid);
   broadcast();
+  if (qid === 4) {
+    refreshWordCloud().catch(() => {});
+  }
   return { ok: true, questionId: qid };
 }
 
@@ -419,6 +437,7 @@ async function handleApi(req, res, pathname) {
     state.phase = "lobby";
     state.activeQuestionId = null;
     state.acceptingAnswers = false;
+    state.wordCloudCache = null;
     state.responses = {
       1: new Map(),
       2: new Map(),
