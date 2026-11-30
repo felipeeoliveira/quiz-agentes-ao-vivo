@@ -1,255 +1,312 @@
 /**
- * Análise das respostas abertas → nuvem de palavras.
- * Sem API externa: normaliza PT-BR, remove stopwords, agrupa sinônimos/temas.
- * Se OPENAI_API_KEY (ou GROQ_API_KEY) existir, enriquece com temas via LLM.
+ * Interpreta respostas abertas → temas com sentido (não bag-of-words).
+ * Opcional: OPENAI_API_KEY ou GROQ_API_KEY para enriquecer via LLM.
  */
 
-const STOPWORDS = new Set(
-  `
-a à ao aos as àquelas àqueles aquilo as o os um uma uns umas
-de da do das dos em no na nos nas por para pra pelo pela pelos pelas
-com sem sob sobre entre até contra desde após ante per
-e ou mas porém contudo entretanto logo pois que se como quando onde
-quem qual quais cujo cujos cuja cujas
-eu tu ele ela nós vos eles elas me te lhe nos lhes mim ti
-meu minha meus minhas teu tua teus tuas seu sua seus suas nosso nossa
-isso isto aquilo este esta estes estas esse essa esses essas aquele aquela
-ser estar ter haver ir vir poder dever querer fazer
-é são era eram foi foram ser sendo sido está estão estava estavam
-tem têm tinha tinham há houve
-muito muita muitos muitas pouco pouca poucos poucas mais menos tão tanto
-já ainda também só apenas bem mal sim não nao nem nunca jamais
-aqui ali aí então entao porque porquê pois
-hoje dia dias vez vezes tudo todos todas todo toda outro outra outros outras
-algo alguém alguém alguma alguns algumas cada qualquer
-vai vou vamos vamos preciso precisa precisam acho acha
-cliente clientes campo ajudar ajuda ajudem devemos deve
-dificulta dificulta dificuldade dificuldades mais hoje
-`.trim().split(/\s+/)
-);
-
-/** Agrupa variações em um rótulo canônico (tema) */
-const SYNONYMS = {
-  tempo: "tempo",
-  tempos: "tempo",
-  horário: "tempo",
-  horario: "tempo",
-  agenda: "agenda",
-  agendas: "agenda",
-  agendamento: "agenda",
-  deslocamento: "deslocamento",
-  deslocamentos: "deslocamento",
-  viagem: "deslocamento",
-  viagens: "deslocamento",
-  distância: "deslocamento",
-  distancia: "deslocamento",
-  estrada: "deslocamento",
-  estradas: "deslocamento",
-  logística: "logística",
-  logistica: "logística",
-  transporte: "logística",
-  ferramenta: "ferramentas",
-  ferramentas: "ferramentas",
-  sistema: "sistemas",
-  sistemas: "sistemas",
-  aplicativo: "sistemas",
-  app: "sistemas",
-  apps: "sistemas",
-  tecnologia: "tecnologia",
-  internet: "conectividade",
-  conexão: "conectividade",
-  conexao: "conectividade",
-  sinal: "conectividade",
-  wifi: "conectividade",
-  offline: "conectividade",
-  treinamento: "capacitação",
-  capacitação: "capacitação",
-  capacitacao: "capacitação",
-  conhecimento: "capacitação",
-  processo: "processos",
-  processos: "processos",
-  burocracia: "burocracia",
-  burocrático: "burocracia",
-  burocratico: "burocracia",
-  aprovação: "burocracia",
-  aprovacao: "burocracia",
-  comunicação: "comunicação",
-  comunicacao: "comunicação",
-  alinhar: "comunicação",
-  alinhamento: "comunicação",
-  suporte: "suporte",
-  apoio: "suporte",
-  autonomia: "autonomia",
-  prioridade: "prioridades",
-  prioridades: "prioridades",
-  demanda: "demandas",
-  demandas: "demandas",
-  pressão: "pressão",
-  pressao: "pressão",
-  meta: "metas",
-  metas: "metas",
-  visita: "visitas",
-  visitas: "visitas",
-  presencial: "presencial",
-  remoto: "remoto",
-  home: "remoto",
-  custo: "custo",
-  custos: "custo",
-  orçamento: "custo",
-  orcamento: "custo",
-  recurso: "recursos",
-  recursos: "recursos",
-  gente: "pessoas",
-  pessoas: "pessoas",
-  equipe: "equipe",
-  times: "equipe",
-  time: "equipe",
-  líder: "liderança",
-  lider: "liderança",
-  liderança: "liderança",
-  lideranca: "liderança",
-  informação: "informação",
-  informacao: "informação",
-  dados: "informação",
-  relatório: "informação",
-  relatorio: "informação",
-  relatórios: "informação",
-  relatorios: "informação",
-  agente: "agentes",
-  agentes: "agentes",
-  ia: "IA",
-  inteligência: "IA",
-  inteligencia: "IA",
-  artificial: "IA",
-  its: "ITS",
-  maestro: "MAESTRO",
-  cursor: "CURSOR",
-  advisor: "advisor",
-};
-
-const LABELS = {
-  tempo: "Tempo",
-  agenda: "Agenda",
-  deslocamento: "Deslocamento",
-  logística: "Logística",
-  ferramentas: "Ferramentas",
-  sistemas: "Sistemas",
-  tecnologia: "Tecnologia",
-  conectividade: "Conectividade",
-  capacitação: "Capacitação",
-  processos: "Processos",
-  burocracia: "Burocracia",
-  comunicação: "Comunicação",
-  suporte: "Suporte",
-  autonomia: "Autonomia",
-  prioridades: "Prioridades",
-  demandas: "Demandas",
-  pressão: "Pressão",
-  metas: "Metas",
-  visitas: "Visitas",
-  presencial: "Presencial",
-  remoto: "Remoto",
-  custo: "Custo",
-  recursos: "Recursos",
-  pessoas: "Pessoas",
-  equipe: "Equipe",
-  liderança: "Liderança",
-  informação: "Informação",
-  agentes: "Agentes",
-  IA: "IA",
-  ITS: "ITS",
-  MAESTRO: "MAESTRO",
-  CURSOR: "CURSOR",
-  advisor: "Advisor",
-};
-
 function stripAccents(s) {
-  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return String(s || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
 }
 
-function normalizeToken(raw) {
-  let t = String(raw || "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}#+-]/gu, "");
-  if (t.length < 3) return null;
-  if (/^\d+$/.test(t)) return null;
-  if (STOPWORDS.has(t)) return null;
+/** Regras de interpretação: padrão no texto → tema legível */
+const THEME_RULES = [
+  {
+    id: "tempo_agenda",
+    label: "Falta de tempo / agenda cheia",
+    patterns: [
+      /\btempo\b/,
+      /\bagenda\b/,
+      /\bhor[aá]rio/,
+      /\bcorreria\b/,
+      /\batarefad/,
+      /\b overload\b/,
+      /\bsobrecarga\b/,
+      /\bn[aã]o d[aá] conta\b/,
+      /\bfalta de tempo\b/,
+    ],
+  },
+  {
+    id: "deslocamento",
+    label: "Deslocamento até o cliente",
+    patterns: [
+      /\bdesloc/,
+      /\bviagem/,
+      /\bdist[aâ]ncia/,
+      /\bestrada/,
+      /\brodovia/,
+      /\bkm\b/,
+      /\bquil[oô]metr/,
+      /\blonge\b/,
+      /\blog[ií]stic/,
+      /\btransporte\b/,
+    ],
+  },
+  {
+    id: "conectividade",
+    label: "Internet / sinal no campo",
+    patterns: [
+      /\binternet\b/,
+      /\bsinal\b/,
+      /\bconex[aã]o/,
+      /\bwifi\b/,
+      /\bw[ií]-?fi\b/,
+      /\boffline\b/,
+      /\bonline\b/,
+      /\brede\b/,
+      /\b4g\b/,
+      /\b5g\b/,
+      /\bsem sinal\b/,
+      /\bconectividad/,
+    ],
+  },
+  {
+    id: "ferramentas",
+    label: "Ferramentas e sistemas",
+    patterns: [
+      /\bferrament/,
+      /\bsistema/,
+      /\baplicativ/,
+      /\b\bapp\b/,
+      /\bplataforma/,
+      /\btecnolog/,
+      /\berp\b/,
+      /\bcrm\b/,
+      /\blento\b/,
+      /\bug\b/,
+      /\bfalha (do|no) sistema/,
+    ],
+  },
+  {
+    id: "burocracia",
+    label: "Burocracia / aprovações",
+    patterns: [
+      /\bburocr/,
+      /\baprova[cç]/,
+      /\bprocesso (lento|longo|pesado)/,
+      /\bal[cç]ada\b/,
+      /\bhierarquia\b/,
+      /\bpapelada\b/,
+      /\bformul[aá]rio/,
+    ],
+  },
+  {
+    id: "autonomia",
+    label: "Pouco poder de decisão",
+    patterns: [
+      /\bautonomia\b/,
+      /\bdecidir\b/,
+      /\bdecis[aã]o/,
+      /\bempoder/,
+      /\bliberdade\b/,
+      /\bsem al[cç]ada/,
+    ],
+  },
+  {
+    id: "capacitacao",
+    label: "Capacitação / conhecimento",
+    patterns: [
+      /\bcapacita/,
+      /\btreinamento/,
+      /\bconhecimento/,
+      /\baprend/,
+      /\bhabilidade/,
+      /\bskill/,
+      /\borienta[cç]/,
+    ],
+  },
+  {
+    id: "comunicacao",
+    label: "Comunicação / alinhamento",
+    patterns: [
+      /\bcomunica/,
+      /\balinhamento/,
+      /\balinhar/,
+      /\binforma[cç]/,
+      /\bfeedback/,
+      /\bescuta\b/,
+      /\bclareza\b/,
+    ],
+  },
+  {
+    id: "suporte",
+    label: "Mais suporte da empresa",
+    patterns: [
+      /\bsuporte\b/,
+      /\bapoio\b/,
+      /\bajuda (da|do) (empresa|time|gest)/,
+      /\bbackoffice\b/,
+      /\bretaguarda\b/,
+    ],
+  },
+  {
+    id: "recursos",
+    label: "Recursos e orçamento",
+    patterns: [
+      /\brecurso/,
+      /\bor[cç]amento/,
+      /\bcusto/,
+      /\bdinheiro\b/,
+      /\binvestimento/,
+      /\bverba\b/,
+      /\bcarro\b/,
+      /\bfrota\b/,
+    ],
+  },
+  {
+    id: "demandas",
+    label: "Excesso de demandas internas",
+    patterns: [
+      /\bdemanda/,
+      /\bprioridade/,
+      /\bmeta/,
+      /\bpress[aã]o/,
+      /\breuni[aã]o/,
+      /\breunioes\b/,
+      /\breuniões\b/,
+      /\badminist/,
+      /\brelat[oó]rio/,
+      /\btarefa interna/,
+    ],
+  },
+  {
+    id: "presenca",
+    label: "Presença física no campo",
+    patterns: [
+      /\bpresencial/,
+      /\bvisita/,
+      /\bfazenda/,
+      /\bpropriedade/,
+      /\bprodutor/,
+      /\bcampo\b/,
+      /\brosto a rosto/,
+      /\bpessoalmente/,
+    ],
+  },
+  {
+    id: "remoto",
+    label: "Trabalho remoto demais",
+    patterns: [
+      /\bremoto/,
+      /\bhome office/,
+      /\bvirtual/,
+      /\bvideoconfer/,
+      /\bonline demais/,
+      /\bs[oó] por telefone/,
+    ],
+  },
+  {
+    id: "equipe",
+    label: "Equipe / liderança",
+    patterns: [
+      /\bequipe\b/,
+      /\btime\b/,
+      /\blideran/,
+      /\bgestor/,
+      /\bchefia/,
+      /\bpessoas\b/,
+      /\bheadcount/,
+      /\bfalta de gente/,
+    ],
+  },
+  {
+    id: "agentes_ia",
+    label: "Agentes / IA como apoio",
+    patterns: [
+      /\bagente/,
+      /\b\bia\b/,
+      /\bintelig[eê]ncia artificial/,
+      /\bcursor\b/,
+      /\bmaestro\b/,
+      /\bits\b/,
+      /\badvisor\b/,
+      /\bautomatiza/,
+    ],
+  },
+  {
+    id: "cliente_relacionamento",
+    label: "Relacionamento com o cliente",
+    patterns: [
+      /\brelacionamento/,
+      /\bconfian[cç]a/,
+      /\bproximidade/,
+      /\bescuta (o|do) cliente/,
+      /\batendimento/,
+      /\bnecessidade do cliente/,
+    ],
+  },
+];
 
-  const key = stripAccents(t);
-  if (STOPWORDS.has(key)) return null;
-
-  if (SYNONYMS[t]) return SYNONYMS[t];
-  if (SYNONYMS[key]) return SYNONYMS[key];
-
-  // plural simples
-  if (t.endsWith("ões")) t = t.slice(0, -3) + "ão";
-  else if (t.endsWith("ães")) t = t.slice(0, -3) + "ão";
-  else if (t.endsWith("ais")) t = t.slice(0, -2) + "al";
-  else if (t.endsWith("ns")) t = t.slice(0, -2) + "m";
-  else if (t.endsWith("s") && t.length > 4) t = t.slice(0, -1);
-
-  if (SYNONYMS[t]) return SYNONYMS[t];
-  if (STOPWORDS.has(t)) return null;
-  return t;
-}
-
-function prettyLabel(word) {
-  if (LABELS[word]) return LABELS[word];
-  return String(word)
-    .split(/\s+/)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+function matchThemes(text) {
+  const raw = String(text || "").toLowerCase();
+  const norm = stripAccents(raw);
+  const hits = [];
+  for (const rule of THEME_RULES) {
+    const matched = rule.patterns.some((p) => {
+      try {
+        if (p.test(raw)) return true;
+        // compara também versão sem acento
+        const src = stripAccents(p.source);
+        return new RegExp(src, p.flags || "").test(norm);
+      } catch (_) {
+        return false;
+      }
+    });
+    if (matched) hits.push(rule);
+  }
+  return hits;
 }
 
 function analyzeTexts(texts) {
-  const counts = new Map();
+  const weights = new Map(); // id -> weight
+  const labels = new Map(); // id -> label
+  const evidence = new Map(); // id -> example snippet
+  const n = texts.length;
 
   for (const item of texts) {
     const text = String(item.text || item || "").trim();
     if (!text) continue;
-
-    const rawTokens = text.toLowerCase().split(/\s+/);
-    const tokens = [];
-    for (const raw of rawTokens) {
-      const n = normalizeToken(raw);
-      if (n) {
-        tokens.push(n);
-        counts.set(n, (counts.get(n) || 0) + 1);
-      }
-    }
-    // Reforça temas conhecidos vizinhos, sem poluir a nuvem com bigramas
-    for (let i = 0; i < tokens.length - 1; i++) {
-      const a = tokens[i];
-      const b = tokens[i + 1];
-      if (LABELS[a] && LABELS[b]) {
-        counts.set(a, (counts.get(a) || 0) + 0.35);
-        counts.set(b, (counts.get(b) || 0) + 0.35);
+    const hits = matchThemes(text);
+    // Se vários temas na mesma resposta, cada um conta (interpretação)
+    const unique = new Map();
+    for (const h of hits) unique.set(h.id, h);
+    for (const h of unique.values()) {
+      weights.set(h.id, (weights.get(h.id) || 0) + 1);
+      labels.set(h.id, h.label);
+      if (!evidence.has(h.id)) {
+        evidence.set(h.id, text.slice(0, 120));
       }
     }
   }
 
-  const words = [...counts.entries()]
-    .map(([word, weight]) => ({
-      word,
-      label: prettyLabel(word),
-      weight: Math.round(weight * 10) / 10,
+  const words = [...weights.entries()]
+    .map(([id, weight]) => ({
+      word: id,
+      label: labels.get(id),
+      weight,
+      share: n ? Math.round((weight / n) * 100) : 0,
+      example: evidence.get(id) || "",
     }))
-    .filter((w) => w.weight >= 1 && !w.word.includes(" "))
-    .sort((a, b) => b.weight - a.weight)
-    .slice(0, 28);
+    .sort((a, b) => b.weight - a.weight || a.label.localeCompare(b.label, "pt-BR"))
+    .slice(0, 14);
 
-  const themes = words.filter((w) => LABELS[w.word]).slice(0, 8).map((w) => w.label);
+  const themes = words.slice(0, 6).map((w) => w.label);
+
+  let summary = "Aguardando respostas para interpretar os temas…";
+  if (words.length && n) {
+    const top = words
+      .slice(0, 3)
+      .map((w) => `${w.label} (${w.share}%)`)
+      .join("; ");
+    summary = `Com base em ${n} resposta${n > 1 ? "s" : ""}, os principais obstáculos interpretados são: ${top}.`;
+  }
 
   return {
     words,
     themes,
-    summary:
-      themes.length > 0
-        ? `Temas mais citados: ${themes.slice(0, 5).join(", ")}.`
-        : words.length
-          ? "Nuvem gerada a partir das respostas da plateia."
-          : "Aguardando respostas para montar a nuvem.",
-    engine: "local-nlp",
+    summary,
+    engine: "interpretacao",
   };
 }
 
@@ -285,11 +342,11 @@ async function enrichWithAI(texts, base) {
           {
             role: "system",
             content:
-              "Você analisa respostas de pesquisa em português. Extraia temas e palavras-chave para uma nuvem de palavras. Responda só JSON: {\"summary\":\"...\",\"words\":[{\"label\":\"Tema\",\"weight\":number}]} com 8 a 25 palavras, weight de 1 a 20.",
+              "Você é analista de pesquisa qualitativa em português. Interprete o SENTIDO das respostas (não repita palavras soltas). Devolva JSON: {\"summary\":\"frase interpretativa\",\"words\":[{\"label\":\"Tema curto e claro (3 a 6 palavras)\",\"weight\":number}]} com 6 a 12 temas, weight = quantas respostas falam daquilo.",
           },
           {
             role: "user",
-            content: `Pergunta: O que dificulta estar próximo do cliente no campo e como ajudar?\n\nRespostas:\n${joined}`,
+            content: `Pergunta: O que hoje mais te dificulta de estar próximo do cliente no campo? Como devemos te ajudar?\n\nRespostas:\n${joined}`,
           },
         ],
       }),
@@ -301,17 +358,27 @@ async function enrichWithAI(texts, base) {
     const parsed = JSON.parse(content);
     const aiWords = (parsed.words || [])
       .map((w) => ({
-        word: String(w.label || w.word || "").toLowerCase(),
-        label: String(w.label || w.word || ""),
+        word: String(w.label || "")
+          .toLowerCase()
+          .replace(/\s+/g, "_")
+          .slice(0, 48),
+        label: String(w.label || "").trim(),
         weight: Number(w.weight) || 1,
+        share: 0,
+        example: "",
       }))
-      .filter((w) => w.label)
+      .filter((w) => w.label.length > 2)
       .sort((a, b) => b.weight - a.weight)
-      .slice(0, 40);
+      .slice(0, 14);
+
     if (!aiWords.length) return base;
+    const total = texts.length || 1;
+    for (const w of aiWords) {
+      w.share = Math.round((w.weight / total) * 100);
+    }
     return {
       words: aiWords,
-      themes: aiWords.slice(0, 8).map((w) => w.label),
+      themes: aiWords.slice(0, 6).map((w) => w.label),
       summary: parsed.summary || base.summary,
       engine: isGroq ? "groq" : "openai",
     };
@@ -350,7 +417,6 @@ async function buildWordCloud(texts) {
       });
   }
 
-  // Resposta imediata com NLP local; AI atualiza no próximo poll
   if (cacheValue && cacheKey === key) return cacheValue;
   cacheKey = key;
   cacheValue = base;

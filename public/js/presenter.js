@@ -144,71 +144,110 @@
 
   const CLOUD_COLORS = ["#3dd68c", "#5ec8ff", "#f0c14a", "#7dffbc", "#ff8f6b", "#c4f0d8"];
 
+  function overlaps(a, b, pad) {
+    return !(
+      a.right + pad < b.left ||
+      a.left - pad > b.right ||
+      a.bottom + pad < b.top ||
+      a.top - pad > b.bottom
+    );
+  }
+
   function placeCloudWords(words) {
     const box = els.wordCloud;
     box.innerHTML = "";
     if (!words.length) {
-      box.innerHTML = `<div class="word-cloud-empty">A nuvem aparece conforme as respostas chegam</div>`;
+      box.innerHTML = `<div class="word-cloud-empty">Os temas interpretados aparecem conforme as respostas chegam</div>`;
       return;
     }
 
     const maxW = Math.max(...words.map((w) => w.weight), 1);
+    const W = box.clientWidth || 640;
+    const H = box.clientHeight || 320;
+    const cx = W / 2;
+    const cy = H / 2;
     const placed = [];
-    const cx = 50;
-    const cy = 50;
+    const items = words.slice(0, 12);
 
-    words.slice(0, 28).forEach((item, i) => {
+    // Mede cada tema fora da tela e depois posiciona sem colisão real
+    items.forEach((item, i) => {
       const t = item.weight / maxW;
-      const fontSize = 0.85 + t * 2.4; // rem
+      const fontSizePx = Math.round(16 + t * 22);
+      const el = document.createElement("span");
+      el.className = "cloud-word";
+      el.textContent = item.label || item.word;
+      const share = item.share != null ? ` · ${item.share}%` : "";
+      el.title = `${item.label}${share}${item.example ? "\nEx.: " + item.example : ""}`;
+      el.style.fontSize = `${fontSizePx}px`;
+      el.style.color = CLOUD_COLORS[i % CLOUD_COLORS.length];
+      el.style.animationDelay = `${Math.min(i * 0.05, 0.7)}s`;
+      el.style.opacity = String(0.72 + t * 0.28);
+      el.style.visibility = "hidden";
+      el.style.left = "0px";
+      el.style.top = "0px";
+      box.appendChild(el);
+
+      const ew = Math.max(el.offsetWidth, 40);
+      const eh = Math.max(el.offsetHeight, 20);
       let x = cx;
       let y = cy;
       let found = false;
 
-      for (let step = 0; step < 80; step++) {
-        const angle = step * 0.55;
-        const radius = step * 0.9;
-        x = cx + Math.cos(angle) * radius * 0.85;
-        y = cy + Math.sin(angle) * radius * 0.55;
-        x = Math.min(92, Math.max(8, x));
-        y = Math.min(88, Math.max(12, y));
-        const overlap = placed.some(
-          (p) => Math.abs(p.x - x) < p.s * 3.2 && Math.abs(p.y - y) < p.s * 2.2
-        );
-        if (!overlap) {
+      for (let step = 0; step < 220; step++) {
+        const angle = step * 0.45;
+        const radius = 8 + step * 3.2;
+        x = cx + Math.cos(angle) * radius;
+        y = cy + Math.sin(angle) * radius * 0.72;
+        const left = x - ew / 2;
+        const top = y - eh / 2;
+        if (left < 8 || top < 8 || left + ew > W - 8 || top + eh > H - 8) continue;
+        const rect = {
+          left,
+          top,
+          right: left + ew,
+          bottom: top + eh,
+        };
+        if (!placed.some((p) => overlaps(rect, p, 10))) {
           found = true;
+          placed.push(rect);
+          el.style.left = `${left}px`;
+          el.style.top = `${top}px`;
           break;
         }
       }
-      if (!found) {
-        x = 10 + (i % 6) * 15;
-        y = 18 + Math.floor(i / 6) * 16;
-      }
-      placed.push({ x, y, s: fontSize });
 
-      const el = document.createElement("span");
-      el.className = "cloud-word";
-      el.textContent = item.label || item.word;
-      el.title = `${item.label || item.word}: ${item.weight}`;
-      el.style.left = `${x}%`;
-      el.style.top = `${y}%`;
-      el.style.fontSize = `${fontSize}rem`;
-      el.style.color = CLOUD_COLORS[i % CLOUD_COLORS.length];
-      el.style.animationDelay = `${Math.min(i * 0.04, 0.8)}s`;
-      el.style.opacity = String(0.55 + t * 0.45);
-      box.appendChild(el);
+      if (!found) {
+        // fallback em grade sem sobreposição
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const left = 16 + col * ((W - 32) / 2);
+        const top = 16 + row * Math.max(eh + 14, 42);
+        el.style.left = `${Math.min(left, W - ew - 12)}px`;
+        el.style.top = `${Math.min(top, H - eh - 12)}px`;
+        placed.push({
+          left,
+          top,
+          right: left + ew,
+          bottom: top + eh,
+        });
+      }
+
+      el.style.visibility = "visible";
+      el.style.transform = "none";
     });
   }
 
   function renderWordCloud(cloud) {
-    const data = cloud || { words: [], summary: "", engine: "local-nlp" };
+    const data = cloud || { words: [], summary: "", engine: "interpretacao" };
     els.cloudSummary.textContent =
-      data.summary || "Aguardando respostas para montar a nuvem…";
-    const engine = data.engine || "local-nlp";
+      data.summary || "Aguardando respostas para interpretar os temas…";
+    const engine = data.engine || "interpretacao";
     els.cloudEngine.textContent =
       engine === "openai" || engine === "groq"
-        ? "IA · temas extraídos"
-        : "Análise automática";
-    placeCloudWords(data.words || []);
+        ? "IA · interpretação"
+        : "Interpretação automática";
+    // redesenha após layout estável
+    requestAnimationFrame(() => placeCloudWords(data.words || []));
   }
 
   function applyState(state) {

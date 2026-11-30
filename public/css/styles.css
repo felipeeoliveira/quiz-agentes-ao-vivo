@@ -598,26 +598,29 @@ h2 {
 
 .cloud-word {
   position: absolute;
-  transform: translate(-50%, -50%);
   font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: -0.02em;
-  white-space: nowrap;
-  line-height: 1;
+  line-height: 1.15;
+  max-width: 46%;
+  white-space: normal;
+  text-align: center;
   opacity: 0;
-  animation: cloudIn 0.55s ease forwards;
+  animation: cloudIn 0.5s ease forwards;
   text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35);
   user-select: none;
+  padding: 0.15rem 0.35rem;
+  pointer-events: none;
 }
 
 @keyframes cloudIn {
   from {
     opacity: 0;
-    transform: translate(-50%, -40%) scale(0.85);
+    filter: blur(4px);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, -50%) scale(1);
+    filter: blur(0);
   }
 }
 
