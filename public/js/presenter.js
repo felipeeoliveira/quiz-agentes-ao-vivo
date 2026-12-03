@@ -101,9 +101,9 @@
   }
 
   function renderHours(hours) {
-    const buckets = Array.from({ length: 20 }, () => 0);
+    const buckets = Array.from({ length: 11 }, () => 0); // 0h a 10h
     for (const h of hours) {
-      const idx = Math.min(20, Math.max(1, Math.round(h))) - 1;
+      const idx = Math.min(10, Math.max(0, Math.round(h)));
       buckets[idx] += 1;
     }
     const max = Math.max(1, ...buckets);
@@ -113,8 +113,8 @@
       col.className = "hour-col";
       const height = count ? Math.max(8, Math.round((count / max) * 110)) : 2;
       col.innerHTML = `
-        <div class="hour-bar" style="height:${height}px" title="${i + 1}h: ${count}"></div>
-        <div class="hour-tick">${i + 1}</div>
+        <div class="hour-bar" style="height:${height}px" title="${i}h: ${count}"></div>
+        <div class="hour-tick">${i}</div>
       `;
       els.hoursChart.appendChild(col);
     });

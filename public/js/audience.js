@@ -106,10 +106,17 @@
       if (q.type === "choice_hours") {
         els.choiceBlock.classList.remove("hidden");
         els.openBlock.classList.add("hidden");
-        els.hoursLabel.textContent = q.hoursLabel;
-        els.hoursRange.min = q.hoursMin;
-        els.hoursRange.max = q.hoursMax;
-        renderChoices(q);
+      els.hoursLabel.textContent = q.hoursLabel;
+      els.hoursRange.min = q.hoursMin;
+      els.hoursRange.max = q.hoursMax;
+      const mid = Math.round((Number(q.hoursMin) + Number(q.hoursMax)) / 2);
+      els.hoursRange.value = String(mid);
+      const minLbl = document.getElementById("hoursMinLabel");
+      const maxLbl = document.getElementById("hoursMaxLabel");
+      if (minLbl) minLbl.textContent = `${q.hoursMin}h`;
+      if (maxLbl) maxLbl.textContent = `${q.hoursMax}h`;
+      updateHoursUI();
+      renderChoices(q);
       } else {
         els.choiceBlock.classList.add("hidden");
         els.openBlock.classList.remove("hidden");
