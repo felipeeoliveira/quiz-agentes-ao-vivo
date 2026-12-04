@@ -8,6 +8,9 @@ const { buildWordCloud, analyzeTexts } = require("./wordCloud");
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, "public");
+const DATA_DIR = path.join(__dirname, "data");
+const STATE_FILE = path.join(DATA_DIR, "session-state.json");
+const CSV_FILE = path.join(DATA_DIR, "respostas-latest.csv");
 
 const QUESTIONS = [
   {
@@ -89,6 +92,123 @@ const state = {
 };
 
 const sseClients = new Set();
+
+const CHOICE_LABELS = {
+  a: "Sempre",
+  b: "Às vezes",
+  c: "Nunca",
+  d: "Nem sei o que é",
+};
+
+function ensureDataDir() {
+  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+}
+
+function serializeResponses() {
+  const out = {};
+  for (const qid of [1, 2, 3, 4]) {
+    out[qid] = [...state.responses[qid].entries()].map(([pid, res]) => ({
+      participantId: pid,
+      ...res,
+    }));
+  }
+  return out;
+}
+
+function csvEscape(value) {
+  const s = String(value ?? "");
+  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+function buildCsv() {
+  const rows = [
+    [
+      "pergunta_id",
+      "pergunta",
+      "participante_id",
+      "opcao_id",
+      "opcao_label",
+      "horas_semana",
+      "resposta_aberta",
+      "respondido_em",
+    ].join(","),
+  ];
+
+  for (const q of QUESTIONS) {
+    for (const [pid, res] of state.responses[q.id].entries()) {
+      const when = res.at ? new Date(res.at).toISOString() : "";
+      if (q.type === "choice_hours") {
+        rows.push(
+          [
+            q.id,
+            csvEscape(q.title),
+            csvEscape(pid),
+            csvEscape(res.choice || ""),
+            csvEscape(CHOICE_LABELS[res.choice] || ""),
+            res.hours == null ? "" : res.hours,
+            "",
+            when,
+          ].join(",")
+        );
+      } else {
+        rows.push(
+          [
+            q.id,
+            csvEscape(q.title),
+            csvEscape(pid),
+            "",
+            "",
+            "",
+            csvEscape(res.text || ""),
+            when,
+          ].join(",")
+        );
+      }
+    }
+  }
+  return rows.join("\n") + "\n";
+}
+
+function persistSession() {
+  try {
+    ensureDataDir();
+    const payload = {
+      savedAt: new Date().toISOString(),
+      phase: state.phase,
+      activeQuestionId: state.activeQuestionId,
+      acceptingAnswers: state.acceptingAnswers,
+      responses: serializeResponses(),
+    };
+    fs.writeFileSync(STATE_FILE, JSON.stringify(payload, null, 2), "utf8");
+    fs.writeFileSync(CSV_FILE, buildCsv(), "utf8");
+  } catch (err) {
+    console.error("Falha ao persistir sessão:", err.message);
+  }
+}
+
+function loadSession() {
+  try {
+    if (!fs.existsSync(STATE_FILE)) return;
+    const raw = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+    if (!raw || !raw.responses) return;
+    for (const qid of [1, 2, 3, 4]) {
+      state.responses[qid] = new Map();
+      for (const row of raw.responses[qid] || []) {
+        const { participantId, ...rest } = row;
+        if (participantId) state.responses[qid].set(participantId, rest);
+      }
+    }
+    if (raw.phase) state.phase = raw.phase;
+    if (raw.activeQuestionId != null) state.activeQuestionId = raw.activeQuestionId;
+    if (typeof raw.acceptingAnswers === "boolean") {
+      state.acceptingAnswers = raw.acceptingAnswers;
+    }
+    console.log("Sessão restaurada de", STATE_FILE);
+  } catch (err) {
+    console.error("Falha ao carregar sessão:", err.message);
+  }
+}
 
 function getLocalIPs() {
   const nets = os.networkInterfaces();
@@ -284,6 +404,7 @@ function handleAnswer(participantId, payload) {
   }
 
   participant.answered.add(qid);
+  persistSession();
   broadcast();
   if (qid === 4) {
     refreshWordCloud().catch(() => {});
@@ -434,6 +555,13 @@ async function handleApi(req, res, pathname) {
   }
 
   if (pathname === "/api/presenter/reset" && req.method === "POST") {
+    // Arquiva CSV atual antes de zerar
+    try {
+      if (fs.existsSync(CSV_FILE)) {
+        const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+        fs.copyFileSync(CSV_FILE, path.join(DATA_DIR, `respostas-${stamp}.csv`));
+      }
+    } catch (_) {}
     state.phase = "lobby";
     state.activeQuestionId = null;
     state.acceptingAnswers = false;
@@ -445,8 +573,22 @@ async function handleApi(req, res, pathname) {
       4: new Map(),
     };
     for (const p of state.participants.values()) p.answered = new Set();
+    persistSession();
     broadcast();
     return sendJson(res, 200, { ok: true });
+  }
+
+  if (pathname === "/api/export.csv" && req.method === "GET") {
+    const csv = buildCsv();
+    persistSession();
+    res.writeHead(200, {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": 'attachment; filename="respostas-quiz-agentes.csv"',
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "*",
+    });
+    res.end("\uFEFF" + csv);
+    return;
   }
 
   sendJson(res, 404, { error: "Not found" });
@@ -481,6 +623,10 @@ setInterval(() => {
   if (changed) broadcast();
 }, 30000);
 
+ensureDataDir();
+loadSession();
+persistSession();
+
 server.listen(PORT, "0.0.0.0", () => {
   const ips = getLocalIPs();
   console.log("");
@@ -489,6 +635,7 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log("========================================");
   console.log(`  Apresentador: http://localhost:${PORT}/presenter.html`);
   console.log(`  Plateia:      http://localhost:${PORT}/`);
+  console.log(`  Export CSV:   http://localhost:${PORT}/api/export.csv`);
   if (ips.length) console.log(`  Na rede:      http://${ips[0]}:${PORT}/`);
   console.log("========================================");
   console.log("");
